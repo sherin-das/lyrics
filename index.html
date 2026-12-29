@@ -170,6 +170,26 @@
       display: inline-block
     }
 
+    /* Everyone except the owner: no buttons */
+    .viewer header> :not(audio),
+    .viewer footer,
+    .viewer.live header {
+      display: none
+    }
+
+    .viewer .line {
+      pointer-events: none
+    }
+
+    #hint {
+      position: fixed;
+      bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+      width: 100%;
+      text-align: center;
+      font-size: 14px;
+      pointer-events: none
+    }
+
     [hidden] {
       display: none !important
     }
@@ -263,7 +283,7 @@
     const SOURCE = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
 
     // For "play together": paste your Firebase Realtime Database URL between the quotes.
-    const DATABASE_URL = "";
+    const DATABASE_URL = "https://lyrics-9ecd4-default-rtdb.asia-southeast1.firebasedatabase.app";
 
     // Change this if you rename your audio file.
     const AUDIO_FILE = "criz dj.mp3";
@@ -727,9 +747,11 @@
 
     function tick() {
       if (!syncing) {
-        let found = -1, best = -1;
+        let found = -1, best = -1, now = audio.currentTime;
+        // Viewers without sound still follow the leader's position.
+        if (role === "follow" && audio.paused && state) now = state.pos + (state.playing ? Math.max(0, Date.now() + offset - state.at) / 1000 : 0);
         LYRICS.forEach((l, i) => {
-          if (timed(l) && l.time <= audio.currentTime + 0.05 && l.time >= best) { found = i; best = l.time; }
+          if (timed(l) && l.time <= now + 0.05 && l.time >= best) { found = i; best = l.time; }
         });
         if (found !== active) {
           list.children[active]?.classList.remove("active");
@@ -917,6 +939,30 @@
     };
     ["play", "pause", "seeked"].forEach(n => audio.addEventListener(n, publish));
     setInterval(() => role === "lead" ? (!audio.paused && publish()) : follow(), 3000);
+
+    // ---- Owner or viewer ----
+    // Open the page once with #admin at the end of the address to get the buttons on that device.
+    let owner = false;
+    try {
+      if (location.hash === "#admin") localStorage.setItem("owner", "1");
+      if (location.hash === "#viewer") localStorage.removeItem("owner");
+      owner = localStorage.getItem("owner") === "1";
+    } catch { owner = location.hash === "#admin"; }
+    addEventListener("hashchange", () => location.reload());
+
+    if (!owner) {
+      document.body.classList.add("viewer");
+      if (DATABASE_URL && window.firebase && connect()) {
+        document.body.classList.add("live");
+        setRole("follow");
+        room.on("value", s => { state = s.val(); follow(); });
+        const hint = Object.assign(document.createElement("div"), { id: "hint", textContent: "Tap the screen for sound" });
+        document.body.append(hint);
+        document.addEventListener("click", () => {
+          audio.play().then(() => { hint.hidden = true; if (!state?.playing) audio.pause(); follow(); }).catch(() => { });
+        });
+      }
+    }
 
     audio.onerror = () => say("Audio not found. Put " + AUDIO_FILE + " beside index.html, or use Choose audio.");
     audio.src = AUDIO_FILE;
