@@ -171,22 +171,12 @@
     }
 
     /* Everyone except the owner: no buttons */
-    .viewer header> :not(audio),
-    .viewer footer,
-    .viewer.live header {
+    .viewer header> :not(audio):not(#join):not(#status),
+    .viewer footer {
       display: none
     }
 
     .viewer .line {
-      pointer-events: none
-    }
-
-    #hint {
-      position: fixed;
-      bottom: calc(10px + env(safe-area-inset-bottom, 0px));
-      width: 100%;
-      text-align: center;
-      font-size: 14px;
       pointer-events: none
     }
 
@@ -911,7 +901,7 @@
       const target = state.pos + (state.playing ? Math.max(0, Date.now() + offset - state.at) / 1000 : 0);
       if (audio.seeking || (audio.duration && target >= audio.duration)) return;
       if (Math.abs(audio.currentTime - target) > (state.playing ? 0.35 : 0.05)) audio.currentTime = target;
-      if (state.playing && audio.paused) audio.play().catch(() => say("Tap Join live again to allow sound."));
+      if (state.playing && audio.paused) audio.play().catch(() => say(owner ? "Tap Join live again to allow sound." : "Tap Follow Sherin twice to allow sound."));
       if (!state.playing && !audio.paused) audio.pause();
     }
 
@@ -950,18 +940,27 @@
     } catch { owner = location.hash === "#admin"; }
     addEventListener("hashchange", () => location.reload());
 
+    // Viewers: same look as the owner, with only the player and a follow button.
     if (!owner) {
       document.body.classList.add("viewer");
-      if (DATABASE_URL && window.firebase && connect()) {
-        document.body.classList.add("live");
-        setRole("follow");
-        room.on("value", s => { state = s.val(); follow(); });
-        const hint = Object.assign(document.createElement("div"), { id: "hint", textContent: "Tap the screen for sound" });
-        document.body.append(hint);
-        document.addEventListener("click", () => {
-          audio.play().then(() => { hint.hidden = true; if (!state?.playing) audio.pause(); follow(); }).catch(() => { });
-        });
-      }
+      const button = $("join"), start = button.onclick;
+      button.textContent = "Follow Sherin";
+      button.onclick = () => {
+        if (role === "follow") {
+          room.off();
+          setRole(null);
+          state = null;
+          audio.pause();
+          button.textContent = "Follow Sherin";
+          say("Stopped following.");
+          return;
+        }
+        start();
+        if (role === "follow") {
+          button.textContent = "Following Sherin (tap to stop)";
+          say("You are following Sherin.");
+        }
+      };
     }
 
     audio.onerror = () => say("Audio not found. Put " + AUDIO_FILE + " beside index.html, or use Choose audio.");
