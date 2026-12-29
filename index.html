@@ -940,14 +940,16 @@
           setRole(null);
           state = null;
           audio.pause();
+          audio.muted = false;
           button.textContent = "Follow Sherin";
           say("Stopped following.");
           return;
         }
+        audio.muted = true; // following starts silent; the speaker icon turns sound on
         start();
         if (role === "follow") {
           button.textContent = "Following Sherin (tap to stop)";
-          say("You are following Sherin.");
+          say("Following Sherin, muted. Use the speaker icon for sound.");
         }
       };
     }
