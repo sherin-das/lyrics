@@ -21,6 +21,7 @@
     body {
       margin: 0;
       height: 100dvh;
+      height: 100svh; /* stays clear of phone browser bars */
       display: flex;
       flex-direction: column;
       background: var(--bg);
@@ -701,7 +702,9 @@
       if (i === 0 || starts(i)) while (lines[last + 1] && !starts(last + 1)) last++;
       const bottom = lines[last].offsetTop + lines[last].offsetHeight;
       const top = list.scrollTop;
-      if (el.offsetTop >= top && bottom <= top + list.clientHeight - 8) return;
+      // Free space kept under the line before scrolling: laptop 18px, phone 56px.
+      const room_below = matchMedia("(min-width: 700px)").matches ? 18 : 56;
+      if (el.offsetTop >= top && bottom <= top + list.clientHeight - room_below) return;
       const to = Math.max(0, Math.min(list.scrollHeight - list.clientHeight, el.offsetTop - 30));
       if (matchMedia("(prefers-reduced-motion: reduce)").matches) { list.scrollTop = to; return; }
       const start = performance.now();
@@ -713,6 +716,9 @@
       };
       glide = requestAnimationFrame(step);
     }
+
+    // The header can grow or the screen can rotate: keep the current line in view.
+    new ResizeObserver(() => { if (!syncing) center(list.children[active]); }).observe(list);
 
     function mark() {
       [...list.querySelectorAll(".line")].forEach((el, i) => {
