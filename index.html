@@ -6,23 +6,12 @@
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Malayalam:wght@400;700&amp;display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg: #f3f5fb;
-      --fg: #17213f;
-      --card: #fff;
-      --acc: #3346c4;
-      --hi: #ffd66b;
-      color-scheme: light
-    }
-
-    @media(prefers-color-scheme:dark) {
-      :root {
-        --bg: #10162b;
-        --fg: #e8ecfa;
-        --card: #1b2440;
-        --acc: #8d9dff;
-        --hi: #6b5314;
-        color-scheme: dark
-      }
+      --bg: #10162b;
+      --fg: #e8ecfa;
+      --card: #1b2440;
+      --acc: #8d9dff;
+      --hi: #6b5314;
+      color-scheme: dark
     }
 
     * {
@@ -916,7 +905,7 @@
       room.off();
       setRole("lead");
       publish();
-      say("You control the music. Others should tap Join live.");
+      say("You control the music. Others should tap Follow Sherin.");
     };
     $("join").onclick = () => {
       if (!connect()) return;
