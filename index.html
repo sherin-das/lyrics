@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="ml"><head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Synced lyrics player</title>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Malayalam:wght@400;700&amp;display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f3f5fb;
+      --fg: #17213f;
+      --card: #fff;
+      --acc: #3346c4;
+      --hi: #ffd66b;
+      color-scheme: light
+    }
+
+    @media(prefers-color-scheme:dark) {
+      :root {
+        --bg: #10162b;
+        --fg: #e8ecfa;
+        --card: #1b2440;
+        --acc: #8d9dff;
+        --hi: #6b5314;
+        color-scheme: dark
+      }
+    }
+
+    * {
+      box-sizing: border-box
+    }
+
+    body {
+      margin: 0;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: 'Noto Sans Malayalam', system-ui, sans-serif
+    }
+
+    header,
+    footer {
+      background: var(--card);
+      padding: 10px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+      align-items: center
+    }
+
+    audio {
+      width: 100%;
+      max-width: 720px
+    }
+
+    button,
+    .file {
+      font: inherit;
+      font-size: 14px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--acc);
+      background: none;
+      color: var(--fg);
+      cursor: pointer
+    }
+
+    button[aria-pressed=true],
+    #tap {
+      background: var(--acc);
+      color: var(--card)
+    }
+
+    #status {
+      width: 100%;
+      text-align: center;
+      font-size: 13px;
+      min-height: 1.4em
+    }
+
+    @media(prefers-reduced-motion:reduce) {
+      .line {
+        transition: none
+      }
+    }
+
+    main {
+      overflow-x: hidden;
+      flex: 1;
+      overflow-y: auto;
+      position: relative;
+      padding: 30px 16px 85dvh
+    }
+
+    .line {
+      display: block;
+      width: 100%;
+      max-width: 1100px;
+      margin: 0 auto;
+      border: 0;
+      border-radius: 14px;
+      padding: 8px 12px;
+      font-size: clamp(26px, 4.5vw, 44px);
+      font-weight: 700;
+      line-height: 1.6;
+      opacity: .35;
+      transform: scale(.94);
+      transition: opacity .6s ease, background-color .6s ease, transform .6s cubic-bezier(.22, 1, .36, 1)
+    }
+
+    .line.gap {
+      margin-top: 40px;
+      position: relative
+    }
+
+    .line.gap::before {
+      content: "";
+      position: absolute;
+      top: -20px;
+      left: 35%;
+      width: 30%;
+      border-top: 2px solid var(--acc)
+    }
+
+    .line.song {
+      margin-top: 48px
+    }
+
+    .line.active {
+      opacity: 1;
+      transform: scale(1.03);
+      background: var(--hi)
+    }
+
+    .line.next {
+      opacity: .8;
+      outline: 2px dashed var(--acc)
+    }
+
+    .line small {
+      display: block;
+      font-size: 13px;
+      font-weight: 400
+    }
+
+    dialog {
+      width: min(640px, 94vw);
+      border: 0;
+      border-radius: 12px;
+      background: var(--card);
+      color: var(--fg)
+    }
+
+    textarea {
+      width: 100%;
+      height: 50dvh;
+      font: inherit;
+      background: var(--bg);
+      color: var(--fg);
+      margin-bottom: 8px
+    }
+
+    .sync-only {
+      display: none
+    }
+
+    .syncing .sync-only {
+      display: inline-block
+    }
+
+    [hidden] {
+      display: none !important
+    }
+
+    nav {
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      gap: 8px
+    }
+
+    button[aria-selected=true] {
+      background: var(--acc);
+      color: var(--card)
+    }
+
+    #editor {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px
+    }
+
+    .row,
+    .tools {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      max-width: 720px;
+      margin: 0 auto 10px
+    }
+
+    input[type=text],
+    input[type=number] {
+      font: inherit;
+      padding: 8px;
+      border-radius: 8px;
+      border: 1px solid var(--acc);
+      background: var(--card);
+      color: var(--fg)
+    }
+
+    .row input[type=text] {
+      flex: 1 1 100%
+    }
+
+    .row input[type=number] {
+      width: 100px
+    }
+  </style>
+</head>
+
+<body>
+  <header>
+    <audio id="audio" controls="" preload="metadata"></audio>
+    <button id="edit">Add lyrics</button>
+    <label class="file">Choose audio <input id="pick" type="file" accept="audio/*" hidden=""></label>
+    <button id="mode" aria-pressed="false">Sync mode</button>
+    <button id="lead">Lead for everyone</button>
+    <button id="join">Join live</button>
+    <nav role="tablist">
+      <button id="tabPlay" role="tab" aria-selected="true">Player</button>
+      <button id="tabEdit" role="tab" aria-selected="false">Edit lyrics</button>
+    </nav>
+    <div id="status" role="status"></div>
+  </header>
+  <main id="list"></main>
+  <section id="editor" hidden="">
+    <div class="tools">
+      <button id="saveEdit">Save changes</button>
+      <button id="download">Download updated index.html</button>
+      <button id="addLine">Add line at end</button>
+    </div>
+    <div id="rows"></div>
+  </section>
+  <footer class="sync-only-bar">
+    <button id="tap" class="sync-only">Tap line (Space)</button>
+    <button id="undo" class="sync-only">Undo (Backspace)</button>
+    <button id="play" class="sync-only">Play / pause (P)</button>
+    <button id="copy">Copy JSON</button>
+  </footer>
+  <dialog id="dlg">
+    <p>Paste your lyrics, one line per row, or a JSON array copied from this player.</p>
+    <textarea id="text"></textarea>
+    <button id="load">Load lyrics</button> <button id="cancel">Cancel</button>
+  </dialog>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script>
+    // Copy of this page before anything changes it; used by "Download updated index.html".
+    const SOURCE = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+
+    // For "play together": paste your Firebase Realtime Database URL between the quotes.
+    const DATABASE_URL = "";
+
+    // Change this if you rename your audio file.
+    const AUDIO_FILE = "criz dj.mp3";
+
+    // Optional: paste the copied JSON here to build your timings into the file.
+    // Format: { time: 12.34, text: "...", song: true }
+    // <data>
+    let LYRICS = [
+  {
+    "time": 20.93,
+    "text": "ശ്രീയേശു നാമം അതിശയനാമം ഏഴയെനിക്കിമ്പനാമം"
+  },
+  {
+    "time": 32.27,
+    "text": "ശ്രീയേശു നാമം അതിശയനാമം ഏഴയെനിക്കിമ്പനാമം"
+  },
+  {
+    "time": 42.87,
+    "text": "എല്ലാ നാമത്തിലും മേലായ നാമം ഭക്തജനം വാഴ്ത്തും നാമം"
+  },
+  {
+    "time": 53.28,
+    "text": "എല്ലാ നാമത്തിലും മേലായ നാമം ഭക്തജനം വാഴ്ത്തും നാമം"
+  },
+  {
+    "time": 63.84,
+    "text": "എല്ലാ മുഴങ്കാലും മടങ്ങും തൻ തിരുമുമ്പിൽ വല്ലഭത്വം ഉള്ള നാമം"
+  },
+  {
+    "time": 74.63,
+    "text": "എല്ലാ മുഴങ്കാലും മടങ്ങും തൻ തിരുമുമ്പിൽ വല്ലഭത്വം ഉള്ള നാമം"
+  },
+  {
+    "time": 85.25,
+    "text": "ശ്രീയേശു നാമം അതിശയനാമം ഏഴയെനിക്കിമ്പനാമം"
+  },
+  {
+    "time": 100.24,
+    "text": "സ്തുതി സ്തുതി എൻ മനമേ സ്തുതികളിലുന്നതനേ",
+    "gap": true
+  },
+  {
+    "time": 108.45,
+    "text": "നാഥൻ നാൾ തോറും ചെയ്‌ത,"
+  },
+  {
+    "time": 111.19,
+    "text": "നന്മകളോർത്തു പാടുക നീയെന്നും മനമേ.."
+  },
+  {
+    "time": 117.8,
+    "text": "പാടുക നീയെന്നും മനമേ"
+  },
+  {
+    "time": 122.36,
+    "text": "സ്തുതി സ്തുതി എൻ മനമേ സ്തുതികളിലുന്നതനേ"
+  },
+  {
+    "time": 130.47,
+    "text": "നാഥൻ നാൾ തോറും ചെയ്‌ത,"
+  },
+  {
+    "time": 133.42,
+    "text": "നന്മകളോർത്തു പാടുക നീയെന്നും മനമേ.."
+  },
+  {
+    "time": 140.22,
+    "text": "പാടുക നീയെന്നും മനമേ"
+  },
+  {
+    "time": 167.36,
+    "text": "ഈ ഞാറ്റുവേല പാട്ടിലുണ്ട് നമ്മുടെ ശ്രീയേശു",
+    "gap": true
+  },
+  {
+    "time": 171.95,
+    "text": "ഈ കാട്ടുമുല്ലപ്പൂവിലുണ്ട് നമ്മുടെ പൊന്നേശു"
+  },
+  {
+    "time": 176.15,
+    "text": "ഈ ഞാറ്റുവേല പാട്ടിലുണ്ട് നമ്മുടെ ശ്രീയേശു"
+  },
+  {
+    "time": 180.26,
+    "text": "ഈ കാട്ടുമുല്ലപ്പൂവിലുണ്ട് നമ്മുടെ പൊന്നേശു"
+  },
+  {
+    "time": 184.51,
+    "text": "അഞ്ചപ്പം അയ്യായിരങ്ങൾക്കന്നവനേകിയതും"
+  },
+  {
+    "time": 188.78,
+    "text": "കാനായിൽ കല്യാണത്തിനു വീഞ്ഞൊരുക്കിയതും"
+  },
+  {
+    "time": 193.32,
+    "text": "അഞ്ചപ്പം അയ്യായിരങ്ങൾക്കന്നവനേകിയതും"
+  },
+  {
+    "time": 197.42,
+    "text": "കാനായിൽ കല്യാണത്തിനു വീഞ്ഞൊരുക്കിയതും"
+  },
+  {
+    "time": 201.19,
+    "text": "ഗുരുവല്ലേ... കൃപയല്ലേ..."
+  },
+  {
+    "time": 205.19,
+    "text": "കുരിശേറുമ്പോൾ ചെയ്‌തതും ത്യാഗമല്ലേ"
+  },
+  {
+    "time": 209.34,
+    "text": "ഇനി നമുക്കു ദൈവം കരുണയാണെന്നു വിളിച്ചു ചൊല്ലുക നാം"
+  },
+  {
+    "time": 213.45,
+    "text": "ഇനി മരിക്കുവോളം അഭയമേകാൻ കുരിശു മുദ്ര മതി"
+  },
+  {
+    "time": 218.05,
+    "text": "എന്റെ അടുത്തു നിൽക്കുവാൻ യേശുവുണ്ടേ എല്ലാരും വരുവിൻ"
+  },
+  {
+    "time": 222.05,
+    "text": "എന്റെ ദുരിതമെല്ലാം അവനെടുക്കും പോരുക മാളോരേ"
+  },
+  {
+    "time": 226.19,
+    "text": "അവനണിയുന്നു മുൾമുടി..."
+  },
+  {
+    "time": 230.36,
+    "text": "അവൻ പകരുന്നു പുഞ്ചിരി..."
+  },
+  {
+    "time": 234.49,
+    "text": "ഇനി നമുക്കു നല്ലൊരു ശമരിയക്കാരൻ വിരുന്നു വന്നുവല്ലോ"
+  },
+  {
+    "time": 238.42,
+    "text": "ഇനി അഭയമെല്ലാം അവനിലാണെന്നു വിളിച്ചു ചൊല്ലുക നാം"
+  },
+  {
+    "time": 242.76,
+    "text": "എന്റെ അടുത്തു നിൽക്കുവാൻ യേശുവുണ്ടേ എല്ലാരും വരുവിൻ"
+  },
+  {
+    "time": 275.7,
+    "text": "എന്റെ പുരയ്ക്കകത്തു വരാൻ ഞാൻ പോരാത്തവനാണേ",
+    "gap": true
+  },
+  {
+    "time": 281.13,
+    "text": "എന്റെ കൂടൊന്നിരിപ്പാനും ഞാൻ പോരാത്തവനാണേ"
+  },
+  {
+    "time": 286.55,
+    "text": "എന്റെ പുരയ്ക്കകത്തു വരാൻ ഞാൻ പോരാത്തവനാണേ"
+  },
+  {
+    "time": 291.67,
+    "text": "എന്റെ കൂടൊന്നിരിപ്പാനും ഞാൻ പോരാത്തവനാണേ"
+  },
+  {
+    "time": 297.24,
+    "text": "ഒരു വാക്കു മതി എനിക്കതു മതിയേ ഒരു വാക്കു മതി എനിക്കതു മതിയേ"
+  },
+  {
+    "time": 307.44,
+    "text": "ഒരു വാക്കു മതി എനിക്കതു മതിയേ ഒരു വാക്കു മതി എനിക്കതു മതിയേ"
+  },
+  {
+    "time": 318.72,
+    "text": "എന്റെ പുരയ്ക്കകത്തു വരാൻ ഞാൻ പോരാത്തവനാണേ"
+  },
+  {
+    "time": 323.53,
+    "text": "എന്റെ കൂടൊന്നിരിപ്പാനും ഞാൻ പോരാത്തവനാണേ"
+  },
+  {
+    "time": 329.3,
+    "text": "എന്റെ പുരയ്ക്കകത്തു വരാൻ ഞാൻ പോരാത്തവനാണേ"
+  },
+  {
+    "time": 334.39,
+    "text": "എന്റെ കൂടൊന്നിരിപ്പാനും ഞാൻ പോരാത്തവനാണേ"
+  },
+  {
+    "time": 355.13,
+    "text": "വാഴും ഞാനെൻ രക്ഷിതാവിൻ കൂടെയെപ്പോഴും",
+    "gap": true
+  },
+  {
+    "time": 358.93,
+    "text": "തൻ കൃപയിൽ ആശ്രയിക്കും എല്ലാ നാളും ഞാൻ"
+  },
+  {
+    "time": 363.38,
+    "text": "വാഴും ഞാനെൻ രക്ഷിതാവിൻ കൂടെയെപ്പോഴും"
+  },
+  {
+    "time": 367.67,
+    "text": "തൻ കൃപയിൽ ആശ്രയിക്കും എല്ലാ നാളും ഞാൻ"
+  },
+  {
+    "time": 371.74,
+    "text": "പാടും ഞാൻ എന്നും എന്റെ പ്രിയനായ്"
+  },
+  {
+    "time": 375.64,
+    "text": "പാടും ഞാൻ എന്നും എന്റെ പ്രിയനായ്"
+  },
+  {
+    "time": 380.06,
+    "text": "വാഴും ഞാനെൻ രക്ഷിതാവിൻ കൂടെയെപ്പോഴും"
+  },
+  {
+    "time": 384.22,
+    "text": "തൻ കൃപയിൽ ആശ്രയിക്കും എല്ലാ നാളും ഞാൻ"
+  },
+  {
+    "time": 388.39,
+    "text": "വാഴും ഞാനെൻ രക്ഷിതാവിൻ കൂടെയെപ്പോഴും"
+  },
+  {
+    "time": 392.51,
+    "text": "തൻ കൃപയിൽ ആശ്രയിക്കും എല്ലാ നാളും ഞാൻ"
+  },
+  {
+    "time": 405.22,
+    "text": "എന്റെ പ്രിയൻ, വാനിൽ നിന്നെഴുന്നള്ളീടുന്ന",
+    "gap": true
+  },
+  {
+    "time": 409.5,
+    "text": "മാറ്റൊലി ഞാൻ കേട്ടിടുന്നു നാട്ടിലെങ്ങുമേ"
+  },
+  {
+    "time": 413.64,
+    "text": "എന്റെ പ്രിയൻ, വാനിൽ നിന്നെഴുന്നള്ളീടുന്ന"
+  },
+  {
+    "time": 417.77,
+    "text": "മാറ്റൊലി ഞാൻ കേട്ടിടുന്നു നാട്ടിലെങ്ങുമേ"
+  },
+  {
+    "time": 421.9,
+    "text": "ക്ഷാമം ഭൂകമ്പം അതിന്നാരംഭം"
+  },
+  {
+    "time": 426,
+    "text": "ക്ഷാമം ഭൂകമ്പം അതിന്നാരംഭം"
+  },
+  {
+    "time": 430.16,
+    "text": "വാഴും ഞാനെൻ രക്ഷിതാവിൻ കൂടെയെപ്പോഴും"
+  },
+  {
+    "time": 434.33,
+    "text": "തൻ കൃപയിൽ ആശ്രയിക്കും എല്ലാ നാളും ഞാൻ"
+  },
+  {
+    "time": 438.44,
+    "text": "വാഴും ഞാനെൻ രക്ഷിതാവിൻ കൂടെയെപ്പോഴും"
+  },
+  {
+    "time": 442.59,
+    "text": "തൻ കൃപയിൽ ആശ്രയിക്കും എല്ലാ നാളും ഞാൻ"
+  },
+  {
+    "time": 452.79,
+    "text": "ഈ, പരദേവനഹോ നമുക്കു",
+    "gap": true
+  },
+  {
+    "time": 456.98,
+    "text": "പരിത്രാണനത്തിൻ അധിപൻ"
+  },
+  {
+    "time": 459.18,
+    "text": "മരണത്തിൽ നിന്നൊഴിവു കർത്തനാമഖില"
+  },
+  {
+    "time": 462.51,
+    "text": "ശക്ത നിൻ, തിരു കരത്തിലുണ്ടനിശം ഈ.."
+  },
+  {
+    "time": 492.23,
+    "text": "നാഥനതേ തന്നരികളിൽ",
+    "gap": true
+  },
+  {
+    "time": 498.29,
+    "text": "നാഥനതേ തന്നരികളിൽ"
+  },
+  {
+    "time": 504.37,
+    "text": "വൻ, തലയെ തകർക്കും"
+  },
+  {
+    "time": 506.45,
+    "text": "പിഴച്ചു നടക്കുന്ന.. വൻ്റെ മുടികൾ"
+  },
+  {
+    "time": 510.54,
+    "text": "വൻ, തലയെ തകർക്കും"
+  },
+  {
+    "time": 512.28,
+    "text": "പിഴച്ചു നടക്കുന്ന.. വൻ്റെ മുടികൾ"
+  },
+  {
+    "time": 515.81,
+    "text": "മൂടിയ നെറുകയെ, തന്നെ മുടിക്കും ആദി നാഥനുര ചെയ്‌തതാമനിശം ഈ.."
+  },
+  {
+    "time": 525.65,
+    "text": "ഈ, പരദേവനഹോ നമുക്കു"
+  },
+  {
+    "time": 529.06,
+    "text": "പരിത്രാണനത്തിൻ അധിപൻ"
+  },
+  {
+    "time": 531.25,
+    "text": "മരണത്തിൽ നിന്നൊഴിവു കർത്തനാമഖില"
+  },
+  {
+    "time": 534.67,
+    "text": "ശക്ത നിൻ, തിരു കരത്തിലുണ്ടനിശം ഈ"
+  },
+  {
+    "time": 564.23,
+    "text": "ശ്രീ യെരുശലേമിലുള്ള",
+    "gap": true
+  },
+  {
+    "time": 570.44,
+    "text": "ശ്രീ യെരുശലേമിലുള്ള"
+  },
+  {
+    "time": 576.29,
+    "text": "നിൻ, മന്ദിരം നിമിത്തം അരചർ നിനക്ക്, ഭയന്നു തിരുമുൾ"
+  },
+  {
+    "time": 582.27,
+    "text": "നിൻ, മന്ദിരം നിമിത്തം അരചർ നിനക്ക്, ഭയന്നു തിരുമുൾ"
+  },
+  {
+    "time": 587.86,
+    "text": "കാഴ്ച്ച കൊണ്ടുവരും, യേശുവിന്നു ജയം യേശുവിന്നു ജയം, യേശുവിന്നു ജയം "
+  },
+  {
+    "time": 594.47,
+    "text": "ഈ, പരദേവനഹോ നമുക്കു പരിത്രാണനത്തിൻ അധിപൻ"
+  },
+  {
+    "time": 603.15,
+    "text": "മരണത്തിൽ നിന്നൊഴിവു കർത്തനാമഖില ശക്ത നിൻ, തിരു കരത്തിലുണ്ടനിശം ഈ"
+  }
+];
+    const SAVED_AT = 1798570345507;
+    // </data>
+
+    const $ = id => document.getElementById(id);
+    const audio = $("audio"), list = $("list"), KEY = "lyrics:studio-mixer__2_.mp3"; // keep fixed so saved lyrics survive an audio change
+    let syncing = false, active = -1, cursor = 0;
+
+    // Use this browser's copy unless the file itself was saved more recently.
+    try {
+      const saved = JSON.parse(localStorage.getItem(KEY));
+      const at = +localStorage.getItem(KEY + ":at") || 0;
+      if (saved && at >= SAVED_AT) LYRICS = saved;
+    } catch { }
+    const save = () => {
+      try {
+        localStorage.setItem(KEY, JSON.stringify(LYRICS));
+        localStorage.setItem(KEY + ":at", Date.now());
+      } catch { }
+    };
+    const say = msg => $("status").textContent = msg;
+    const fmt = t => Math.floor(t / 60) + ":" + (t % 60).toFixed(1).padStart(4, "0");
+    const timed = l => typeof l.time === "number";
+
+    function parse(raw) {
+      if (raw.trim().startsWith("[")) return JSON.parse(raw);
+      let newSong = false, gap = false;
+      const out = [];
+      for (let row of raw.split("\n")) {
+        row = row.replace(/Double Click to do some Ma(gic!?)?/g, "").trim();
+        if (!row || /^[—–\-\s_]+$/.test(row)) { gap = out.length > 0; continue; }
+        const num = row.match(/^\d+\s*\.?\s*/);   // "1." marks a new song
+        if (num) { row = row.slice(num[0].length); newSong = true; }
+        if (!row) continue;
+        out.push({ time: null, text: row, ...(newSong && { song: true }), ...(gap && { gap: true }) });
+        newSong = gap = false;
+      }
+      return out;
+    }
+
+    function render() {
+      list.replaceChildren(...LYRICS.map((l, i) => {
+        const b = document.createElement("button");
+        b.className = "line" + (l.song ? " song" : "") + (l.gap ? " gap" : "");
+        const time = document.createElement("small");
+        b.append(l.text, time);
+        b.onclick = () => {
+          if (syncing) {
+            if (audio.paused) return say("Press play first, then tap each line as it starts.");
+            cursor = i;
+            tap();
+          }
+          else if (timed(l)) { audio.currentTime = l.time; audio.play().catch(() => { }); }
+          else say("This line has no time yet. Use Sync mode.");
+        };
+        return b;
+      }));
+      if (!LYRICS.length) list.textContent = "Press “Add lyrics” and paste your songs.";
+      active = -1;
+      mark();
+    }
+
+    let glide = 0;
+    const stopGlide = () => cancelAnimationFrame(glide);
+    ["wheel", "touchstart", "pointerdown"].forEach(n => list.addEventListener(n, stopGlide, { passive: true }));
+
+    // Lines stay in place; scroll up only when the next stanza or line will not fit.
+    function center(el) {
+      if (!el) return;
+      stopGlide();
+      const from = list.scrollTop;
+      const lines = [...list.children], i = lines.indexOf(el);
+      const starts = n => LYRICS[n] && (LYRICS[n].gap || LYRICS[n].song);
+      let last = i;
+      // At the first line of a stanza, check that the whole stanza fits.
+      if (i === 0 || starts(i)) while (lines[last + 1] && !starts(last + 1)) last++;
+      const bottom = lines[last].offsetTop + lines[last].offsetHeight;
+      const top = list.scrollTop;
+      if (el.offsetTop >= top && bottom <= top + list.clientHeight - 8) return;
+      const to = Math.max(0, Math.min(list.scrollHeight - list.clientHeight, el.offsetTop - 30));
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) { list.scrollTop = to; return; }
+      const start = performance.now();
+      const step = now => {
+        const p = Math.min(1, Math.max(0, (now - start) / 700));
+        const ease = p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+        list.scrollTop = from + (to - from) * ease;
+        if (p < 1) glide = requestAnimationFrame(step);
+      };
+      glide = requestAnimationFrame(step);
+    }
+
+    function mark() {
+      [...list.querySelectorAll(".line")].forEach((el, i) => {
+        el.classList.toggle("next", syncing && i === cursor);
+        // In Sync mode, highlight the line marked last.
+        if (syncing || i !== active) el.classList.toggle("active", syncing && i === cursor - 1 && timed(LYRICS[i]));
+        el.lastChild.textContent = syncing && timed(LYRICS[i]) ? fmt(LYRICS[i].time) : "";
+      });
+      if (syncing) center(list.children[cursor]);
+    }
+
+    function tick() {
+      if (!syncing) {
+        let found = -1, best = -1;
+        LYRICS.forEach((l, i) => {
+          if (timed(l) && l.time <= audio.currentTime + 0.05 && l.time >= best) { found = i; best = l.time; }
+        });
+        if (found !== active) {
+          list.children[active]?.classList.remove("active");
+          active = found;
+          list.children[active]?.classList.add("active");
+          center(list.children[active]);
+        }
+      }
+      requestAnimationFrame(tick);
+    }
+
+    function tap() {
+      if (cursor >= LYRICS.length) return say("All lines are timed. Copy the JSON.");
+      LYRICS[cursor].time = +audio.currentTime.toFixed(2);
+      cursor++; save(); mark();
+      say(cursor + " of " + LYRICS.length + " lines timed");
+    }
+    function undo() {
+      if (!cursor) return;
+      const l = LYRICS[--cursor];
+      if (timed(l)) audio.currentTime = Math.max(0, l.time - 2);
+      l.time = null; save(); mark();
+    }
+    const toggle = () => audio.paused ? audio.play().catch(() => { }) : audio.pause();
+
+    $("tap").onclick = tap;
+    $("undo").onclick = undo;
+    $("play").onclick = toggle;
+    $("mode").onclick = () => {
+      syncing = !syncing;
+      $("mode").setAttribute("aria-pressed", syncing);
+      document.body.classList.toggle("syncing", syncing);
+      list.children[active]?.classList.remove("active");
+      active = -1;
+      const first = LYRICS.findIndex(l => !timed(l));
+      cursor = first < 0 ? LYRICS.length : first;
+      say(syncing ? "Press play, then tap each line as it starts. Tap a line again to re-time it." : "");
+      mark();
+    };
+    document.addEventListener("keydown", e => {
+      if (!syncing || $("dlg").open) return;
+      if (e.code === "Space") { e.preventDefault(); if (!e.repeat) tap(); }
+      else if (e.code === "Backspace") { e.preventDefault(); undo(); }
+      else if (e.code === "KeyP") toggle();
+    });
+    // Stop a focused button or the audio control from also reacting to Space.
+    document.addEventListener("keyup", e => { if (syncing && e.code === "Space" && !$("dlg").open) e.preventDefault(); });
+
+    $("copy").onclick = async () => {
+      const json = JSON.stringify(LYRICS, null, 2);
+      try { await navigator.clipboard.writeText(json); say("JSON copied"); }
+      catch { $("text").value = json; $("dlg").showModal(); $("text").select(); }
+    };
+    $("edit").onclick = () => {
+      $("text").value = LYRICS.some(timed) ? JSON.stringify(LYRICS, null, 2) : LYRICS.map(l => (l.gap ? "\n" : "") + l.text).join("\n");
+      $("dlg").showModal();
+    };
+    $("cancel").onclick = () => $("dlg").close();
+    $("load").onclick = () => {
+      try { LYRICS = parse($("text").value); } catch { return alert("That JSON has an error. Check commas and quotes."); }
+      cursor = 0; save(); render(); $("dlg").close();
+    };
+    $("pick").onchange = e => { const f = e.target.files[0]; if (f) { audio.src = URL.createObjectURL(f); say("Loaded " + f.name); } };
+    // ---- Edit lyrics tab ----
+    let draft = [], dirty = false;
+
+    function drawRows() {
+      $("rows").replaceChildren(...draft.map((l, i) => {
+        const row = document.createElement("div");
+        row.className = "row";
+        const text = Object.assign(document.createElement("input"), { type: "text", value: l.text });
+        text.setAttribute("aria-label", "Line " + (i + 1));
+        text.oninput = () => { l.text = text.value; dirty = true; };
+        const time = Object.assign(document.createElement("input"), { type: "number", step: "0.01", min: "0", value: l.time ?? "", placeholder: "seconds" });
+        time.setAttribute("aria-label", "Time of line " + (i + 1));
+        time.oninput = () => { l.time = time.value === "" ? null : +time.value; dirty = true; };
+        const label = document.createElement("label");
+        const song = Object.assign(document.createElement("input"), { type: "checkbox", checked: !!l.song });
+        song.onchange = () => { l.song = song.checked; dirty = true; };
+        label.append(song, " New song");
+        const space = document.createElement("label");
+        const gap = Object.assign(document.createElement("input"), { type: "checkbox", checked: !!l.gap });
+        gap.onchange = () => { l.gap = gap.checked; dirty = true; };
+        space.append(gap, " Space above");
+        const add = Object.assign(document.createElement("button"), { textContent: "Add below" });
+        add.onclick = () => { draft.splice(i + 1, 0, { time: null, text: "" }); dirty = true; drawRows(); };
+        const del = Object.assign(document.createElement("button"), { textContent: "Delete" });
+        del.onclick = () => { draft.splice(i, 1); dirty = true; drawRows(); };
+        row.append(text, time, label, space, add, del);
+        return row;
+      }));
+    }
+
+    function openDraft() { draft = LYRICS.map(l => ({ ...l })); dirty = false; drawRows(); }
+
+    function saveDraft() {
+      LYRICS = draft.filter(l => l.text.trim()).map(l => ({ ...l }));
+      save(); render(); openDraft();
+      say("Saved on this device. To share it, download the updated index.html.");
+    }
+
+    function showTab(editing) {
+      if (editing && syncing) $("mode").click();
+      if (!editing && dirty && confirm("Save your changes?")) saveDraft();
+      if (editing) openDraft(); else dirty = false;
+      $("editor").hidden = !editing;
+      list.hidden = editing;
+      document.querySelector("footer").hidden = editing;
+      $("mode").hidden = $("edit").hidden = editing;
+      $("tabEdit").setAttribute("aria-selected", editing);
+      $("tabPlay").setAttribute("aria-selected", !editing);
+    }
+    $("tabPlay").onclick = () => showTab(false);
+    $("tabEdit").onclick = () => showTab(true);
+    $("saveEdit").onclick = saveDraft;
+    $("addLine").onclick = () => { draft.push({ time: null, text: "" }); dirty = true; drawRows(); };
+
+    $("download").onclick = () => {
+      saveDraft();
+      const data = JSON.stringify(LYRICS, null, 2).replace(/</g, "\\u003c");
+      const html = SOURCE.replace(/\/\/ <data>[\s\S]*?\/\/ <\/data>/,
+        () => "// <data>\n    let LYRICS = " + data + ";\n    const SAVED_AT = " + Date.now() + ";\n    // </data>");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+      a.download = "index.html";
+      a.click();
+      say("Downloaded. Replace the old index.html in your folder with this one.");
+    };
+
+    // ---- Play together ----
+    let room = null, role = null, state = null, offset = 0;
+
+    function connect() {
+      if (room) return true;
+      if (!DATABASE_URL || !window.firebase) {
+        say(DATABASE_URL ? "No internet connection for live mode." : "Live mode is not set up yet: add DATABASE_URL in index.html.");
+        return false;
+      }
+      firebase.initializeApp({ databaseURL: DATABASE_URL });
+      const db = firebase.database();
+      db.ref(".info/serverTimeOffset").on("value", s => offset = s.val() || 0);
+      room = db.ref("room");
+      return true;
+    }
+
+    function publish() {
+      if (role !== "lead") return;
+      room.set({
+        playing: !audio.paused && !audio.ended,
+        pos: audio.currentTime,
+        at: firebase.database.ServerValue.TIMESTAMP
+      }).catch(() => say("Could not send. Check the database rules."));
+    }
+
+    function follow() {
+      if (role !== "follow" || !state) return;
+      const target = state.pos + (state.playing ? Math.max(0, Date.now() + offset - state.at) / 1000 : 0);
+      if (audio.seeking || (audio.duration && target >= audio.duration)) return;
+      if (Math.abs(audio.currentTime - target) > (state.playing ? 0.35 : 0.05)) audio.currentTime = target;
+      if (state.playing && audio.paused) audio.play().catch(() => say("Tap Join live again to allow sound."));
+      if (!state.playing && !audio.paused) audio.pause();
+    }
+
+    function setRole(next) {
+      role = next;
+      $("lead").setAttribute("aria-pressed", role === "lead");
+      $("join").setAttribute("aria-pressed", role === "follow");
+    }
+
+    $("lead").onclick = () => {
+      if (!connect()) return;
+      room.off();
+      setRole("lead");
+      publish();
+      say("You control the music. Others should tap Join live.");
+    };
+    $("join").onclick = () => {
+      if (!connect()) return;
+      room.off();
+      setRole("follow");
+      // A tap is needed before a phone will allow sound.
+      audio.play().then(() => { if (!state?.playing) audio.pause(); follow(); }).catch(() => { });
+      room.on("value", s => { state = s.val(); follow(); }, () => say("Could not join. Check the database rules."));
+      say("Joined. The music follows the leader.");
+    };
+    ["play", "pause", "seeked"].forEach(n => audio.addEventListener(n, publish));
+    setInterval(() => role === "lead" ? (!audio.paused && publish()) : follow(), 3000);
+
+    audio.onerror = () => say("Audio not found. Put " + AUDIO_FILE + " beside index.html, or use Choose audio.");
+    audio.src = AUDIO_FILE;
+    render();
+    tick();
+  </script></body></html>
