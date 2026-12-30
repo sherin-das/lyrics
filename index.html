@@ -244,6 +244,8 @@
       <button id="addLine">Add line at end</button>
     </div>
     <div id="rows"></div>
+    <textarea id="many" style="height:180px;margin-top:12px" aria-label="Paste many lines" placeholder="Paste many lines here, one lyric line per row. Leave an empty row for a space."></textarea>
+    <button id="addMany">Add all lines at end</button>
   </section>
   <footer class="sync-only-bar">
     <button id="tap" class="sync-only">Tap line (Space)</button>
@@ -625,7 +627,7 @@
     "text": "മരണത്തിൽ നിന്നൊഴിവു കർത്തനാമഖില ശക്ത നിൻ, തിരു കരത്തിലുണ്ടനിശം ഈ"
   }
 ];
-    const SAVED_AT = 1798570345507;
+    const SAVED_AT = 1798613047796;
     // </data>
 
     const $ = id => document.getElementById(id);
@@ -853,6 +855,25 @@
     $("tabEdit").onclick = () => showTab(true);
     $("saveEdit").onclick = saveDraft;
     $("addLine").onclick = () => { draft.push({ time: null, text: "" }); dirty = true; drawRows(); };
+
+    // Append every pasted row; the existing lines and timings stay as they are.
+    $("addMany").onclick = () => {
+      let gap = false, first = true;
+      for (const row of $("many").value.split("\n")) {
+        const text = row.trim();
+        if (!text) { gap = true; continue; }
+        const line = { time: null, text };
+        if (first) line.song = line.gap = true;
+        else if (gap) line.gap = true;
+        draft.push(line);
+        first = gap = false;
+      }
+      if (first) return say("Paste some lines in the box first.");
+      $("many").value = "";
+      dirty = true;
+      drawRows();
+      say("Lines added. Now click Save changes.");
+    };
 
     $("download").onclick = () => {
       saveDraft();
