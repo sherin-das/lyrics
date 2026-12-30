@@ -10,7 +10,7 @@
       --fg: #e8ecfa;
       --card: #1b2440;
       --acc: #8d9dff;
-      --hi: #6b5314;
+      --hi: #26345f;
       color-scheme: dark
     }
 
@@ -22,6 +22,7 @@
       margin: 0;
       height: 100dvh;
       height: 100svh; /* stays clear of phone browser bars */
+      overflow: hidden;
       display: flex;
       flex-direction: column;
       background: var(--bg);
@@ -42,7 +43,8 @@
 
     audio {
       width: 100%;
-      max-width: 720px
+      min-width: 0; /* lets the player shrink to fit narrow phones */
+      max-width: min(720px, 100%)
     }
 
     button,
@@ -95,6 +97,8 @@
       font-size: clamp(26px, 4.5vw, 44px);
       font-weight: 700;
       line-height: 1.6;
+      word-break: normal;
+      overflow-wrap: anywhere; /* splits a word only if it cannot fit on a line by itself */
       opacity: .35;
       transform: scale(.94);
       transition: opacity .6s ease, background-color .6s ease, transform .6s cubic-bezier(.22, 1, .36, 1)
@@ -120,7 +124,7 @@
 
     .line.active {
       opacity: 1;
-      transform: scale(1.03);
+      transform: none;
       background: var(--hi)
     }
 
@@ -303,7 +307,7 @@
     "text": "ശ്രീയേശു നാമം അതിശയനാമം ഏഴയെനിക്കിമ്പനാമം"
   },
   {
-    "time": 100.24,
+    "time": 98.9,
     "text": "സ്തുതി സ്തുതി എൻ മനമേ സ്തുതികളിലുന്നതനേ",
     "gap": true
   },
@@ -749,7 +753,7 @@
     "text": "ബെത്ലഹേമിൻ്റെ മാറിലൊരാരോമലുണ്ണി പിറന്നല്ലോ"
   }
 ];
-    const SAVED_AT = 1798613983044;
+    const SAVED_AT = 1798630928043;
     // </data>
 
     const $ = id => document.getElementById(id);
